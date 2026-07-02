@@ -145,10 +145,12 @@ function isAccountInMapping(accountNumber: string, mapping: NEAccountMapping): b
 }
 
 /**
- * Round to nearest krona (whole number) for NE declaration
+ * Whole kronor for the NE declaration. SFL 22 kap. 1 § mandates that öretal
+ * fall away (truncate toward zero) — never round up. Matches the INK2 SRU
+ * generator's Math.trunc behaviour.
  */
 function roundToKrona(value: number): number {
-  return Math.round(value)
+  return Math.trunc(value)
 }
 
 /**
