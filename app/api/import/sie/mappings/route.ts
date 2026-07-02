@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    await saveMappings(supabase, user.id, mappings)
+    await saveMappings(supabase, companyId, mappings)
     return NextResponse.json({ success: true })
   } catch (error) {
     return NextResponse.json(
