@@ -478,7 +478,8 @@ export const POST = withApiV1<{ params: Promise<{ companyId: string }> }>(
     let vatAmountSek: number | null = null
     let totalSek: number | null = null
     if (input.currency !== 'SEK') {
-      const rateData = await fetchExchangeRate(input.currency)
+      // Rate on the invoice date (ML 7 kap 7§), not today's rate.
+      const rateData = await fetchExchangeRate(input.currency, new Date(input.invoice_date))
       if (rateData) {
         exchangeRate = rateData.rate
         exchangeRateDate = rateData.date

@@ -337,7 +337,9 @@ async function createCreditNote(
     unit: item.unit,
     unit_price: item.unit_price,
     line_total: -Math.abs(item.line_total),
-    vat_rate: item.vat_rate ?? 0,
+    // Legacy items may lack a per-line rate — inherit the original invoice's
+    // header rate rather than silently crediting at 0%.
+    vat_rate: item.vat_rate ?? originalInvoice.vat_rate ?? 0,
     vat_amount: -(item.vat_amount ? Math.abs(item.vat_amount) : 0),
     // Carry the original's per-line revenue-account override so the reversal
     // hits the SAME account it originally credited (e.g. 3041, not the

@@ -229,7 +229,8 @@ async function createOneInvoice(
   let totalSek: number | null = null
   if (input.currency !== 'SEK') {
     try {
-      const rate = await fetchExchangeRate(input.currency)
+      // Rate on the invoice date (ML 7 kap 7§), not today's rate.
+      const rate = await fetchExchangeRate(input.currency, new Date(input.invoice_date))
       if (rate) {
         exchangeRate = rate.rate
         exchangeRateDate = rate.date
