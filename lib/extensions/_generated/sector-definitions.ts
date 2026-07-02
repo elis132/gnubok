@@ -38,7 +38,7 @@ export const EXTENSION_DEFINITIONS: Record<string, ExtensionDefinition[]> = {
           "icon": "ArrowRightLeft",
           "dataPattern": "manual",
           "description": "Migrera bokföring från Fortnox, Visma, Bokio, Björn Lundén eller Briox",
-          "longDescription": "Flytta all bokföringsdata från ditt gamla system till gnubok. Importerar kontoplan, verifikationer, kunder, leverantörer och öppna fakturor automatiskt via säker API-integration direkt med leverantören."
+          "longDescription": "Flytta all bokföringsdata från ditt gamla system till gnubok. Importerar kontoplan, verifikationer, kunder, leverantörer och öppna fakturor automatiskt via säker API-integration direkt med leverantören. För Fortnox och Bokio hämtas även underlag (kvitton) och länkas till rätt verifikat."
     },
     {
           "slug": "tic",

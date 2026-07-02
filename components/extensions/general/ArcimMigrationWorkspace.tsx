@@ -36,21 +36,24 @@ import {
   Calendar,
   XCircle,
   BookOpen,
+  Paperclip,
 } from 'lucide-react'
 import type { WorkspaceComponentProps } from '@/lib/extensions/workspace-registry'
 
 type ArcimProvider = 'fortnox' | 'visma' | 'briox' | 'bokio' | 'bjornlunden'
 
 // `sieViaApi`: the provider serves its general ledger as SIE over the API —
-// no manual SIE upload needed. Deliberately duplicated from
+// no manual SIE upload needed. `docsViaApi`: the provider exposes voucher
+// underlag (receipts) over the API, so the post-migration document sweep is
+// offered. Deliberately duplicated from
 // extensions/general/arcim-migration/types.ts (core code must not import from
 // @/extensions/ — CI enforces it). Keep both lists in sync.
-const ARCIM_PROVIDERS: { id: ArcimProvider; name: string; authType: 'oauth' | 'token'; sieViaApi: boolean }[] = [
-  { id: 'fortnox', name: 'Fortnox', authType: 'oauth', sieViaApi: true },
-  { id: 'visma', name: 'Visma', authType: 'oauth', sieViaApi: false },
-  { id: 'bokio', name: 'Bokio', authType: 'token', sieViaApi: false },
-  { id: 'bjornlunden', name: 'Björn Lundén', authType: 'token', sieViaApi: true },
-  { id: 'briox', name: 'Briox', authType: 'token', sieViaApi: true },
+const ARCIM_PROVIDERS: { id: ArcimProvider; name: string; authType: 'oauth' | 'token'; sieViaApi: boolean; docsViaApi: boolean }[] = [
+  { id: 'fortnox', name: 'Fortnox', authType: 'oauth', sieViaApi: true, docsViaApi: true },
+  { id: 'visma', name: 'Visma', authType: 'oauth', sieViaApi: false, docsViaApi: false },
+  { id: 'bokio', name: 'Bokio', authType: 'token', sieViaApi: false, docsViaApi: true },
+  { id: 'bjornlunden', name: 'Björn Lundén', authType: 'token', sieViaApi: true, docsViaApi: false },
+  { id: 'briox', name: 'Briox', authType: 'token', sieViaApi: true, docsViaApi: false },
 ]
 
 /**
@@ -1371,16 +1374,131 @@ function FiscalYearResult({ result, index }: { result: ImportResult; index: numb
   )
 }
 
+interface DocumentImportResult {
+  scanned: number
+  linked: number
+  skipped: number
+  unmatched: number
+  failed: number
+}
+
+/**
+ * Post-migration underlag sweep for providers whose API exposes voucher
+ * attachments (Fortnox, Bokio). Downloads each receipt, links it to the
+ * matching verifikat, and archives it — idempotent, so re-running is safe.
+ */
+function DocumentImportCard({
+  provider,
+  consentId,
+}: {
+  provider: ArcimProvider
+  consentId: string
+}) {
+  const [status, setStatus] = useState<'idle' | 'running' | 'done' | 'error'>('idle')
+  const [result, setResult] = useState<DocumentImportResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const providerName = ARCIM_PROVIDERS.find((p) => p.id === provider)?.name ?? provider
+
+  const runImport = useCallback(async () => {
+    setStatus('running')
+    setError(null)
+    try {
+      const res = await fetch('/api/extensions/ext/arcim-migration/import-documents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ consentId }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        throw new Error(apiErrorMessage(data, 'Import av underlag misslyckades'))
+      }
+      setResult(data.result as DocumentImportResult)
+      setStatus('done')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Import av underlag misslyckades')
+      setStatus('error')
+    }
+  }, [consentId])
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Paperclip className="h-4 w-4" aria-hidden="true" />
+          Underlag och kvitton
+        </CardTitle>
+        <CardDescription className="text-sm">
+          Hämta kvitton och underlag som är kopplade till dina verifikationer i {providerName} och
+          arkivera dem här. Underlagen länkas automatiskt till rätt verifikat.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {status === 'done' && result && (
+          <div className="flex gap-3 rounded-lg border border-border bg-secondary/40 p-4">
+            <CheckCircle className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <div className="text-sm">
+              <p className="font-medium">
+                {result.linked > 0
+                  ? `${result.linked.toLocaleString('sv-SE')} underlag arkiverade och länkade`
+                  : 'Inga nya underlag att hämta'}
+              </p>
+              {(result.skipped > 0 || result.unmatched > 0 || result.failed > 0) && (
+                <p className="mt-1 text-muted-foreground">
+                  {[
+                    result.skipped > 0 ? `${result.skipped} fanns redan` : null,
+                    result.unmatched > 0 ? `${result.unmatched} kunde inte matchas mot ett verifikat` : null,
+                    result.failed > 0 ? `${result.failed} misslyckades` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+        {status === 'error' && error && (
+          <div className="flex gap-3 rounded-lg border border-destructive/20 bg-destructive/10 p-4">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
+            <div className="text-sm">
+              <p className="text-destructive">{error}</p>
+              <p className="mt-1 text-muted-foreground">
+                Om anslutningen skapades innan underlagsimport fanns kan du behöva koppla om{' '}
+                {providerName} för att ge åtkomst till arkivet.
+              </p>
+            </div>
+          </div>
+        )}
+        {status === 'running' ? (
+          <div className="flex items-center gap-3 text-sm text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+            Hämtar underlag från {providerName}… Detta kan ta flera minuter.
+          </div>
+        ) : (
+          <Button variant="outline" className="min-h-11" onClick={runImport}>
+            <Paperclip className="mr-2 h-4 w-4" aria-hidden="true" />
+            {status === 'done' || status === 'error' ? 'Hämta underlag igen' : 'Hämta underlag'}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 function ResultStep({
   results,
   sieResults,
   error,
+  provider,
+  consentId,
   onDone,
   onRetry,
 }: {
   results: MigrationResults | null
   sieResults: ImportResult[]
   error: string | null
+  provider: ArcimProvider | null
+  consentId: string | null
   onDone: () => void
   onRetry: () => void
 }) {
@@ -1552,6 +1670,12 @@ function ResultStep({
           </div>
         )
       })()}
+
+      {/* ── Underlag sweep for providers with attachment APIs ── */}
+      {provider && consentId &&
+        ARCIM_PROVIDERS.find((p) => p.id === provider)?.docsViaApi === true && (
+          <DocumentImportCard provider={provider} consentId={consentId} />
+        )}
 
       {/* ── Next steps ── */}
       <Card className="bg-muted/50">
@@ -2300,6 +2424,8 @@ export default function ArcimMigrationWorkspace(_props: WorkspaceComponentProps)
           results={migrationResults}
           sieResults={sieImportResults}
           error={error}
+          provider={preview?.consent.provider ?? selectedProvider}
+          consentId={consentId}
           onDone={handleDone}
           onRetry={() => {
             setError(null)

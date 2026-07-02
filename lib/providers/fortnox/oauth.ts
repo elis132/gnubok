@@ -13,6 +13,10 @@ const DEFAULT_SCOPES = [
   'customer',
   'supplier',
   'bookkeeping',
+  // Voucher underlag downloads: /voucherfileconnections is covered by
+  // `bookkeeping`, but /archive/{fileId} needs `archive`. Consents created
+  // before this scope was added must be reconnected for document import.
+  'archive',
 ];
 
 export function buildFortnoxAuthUrl(

@@ -36,14 +36,16 @@ export type ArcimProvider = 'fortnox' | 'visma' | 'briox' | 'bokio' | 'bjornlund
 
 // `sieViaApi`: the provider serves its general ledger as SIE over the API, so
 // the wizard imports bookkeeping automatically — no manual SIE upload needed.
+// `docsViaApi`: the provider exposes voucher underlag (receipts) over the
+// API, so the post-migration document sweep is offered.
 // Mirrored in ArcimMigrationWorkspace.tsx (deliberate duplication: core code
 // must not import from @/extensions/ — CI enforces it). Keep both in sync.
-export const ARCIM_PROVIDERS: { id: ArcimProvider; name: string; authType: 'oauth' | 'token'; sieViaApi: boolean }[] = [
-  { id: 'fortnox', name: 'Fortnox', authType: 'oauth', sieViaApi: true },
-  { id: 'visma', name: 'Visma eEkonomi', authType: 'oauth', sieViaApi: false },
-  { id: 'bokio', name: 'Bokio', authType: 'token', sieViaApi: false },
-  { id: 'bjornlunden', name: 'Björn Lundén', authType: 'token', sieViaApi: true },
-  { id: 'briox', name: 'Briox', authType: 'token', sieViaApi: true },
+export const ARCIM_PROVIDERS: { id: ArcimProvider; name: string; authType: 'oauth' | 'token'; sieViaApi: boolean; docsViaApi: boolean }[] = [
+  { id: 'fortnox', name: 'Fortnox', authType: 'oauth', sieViaApi: true, docsViaApi: true },
+  { id: 'visma', name: 'Visma eEkonomi', authType: 'oauth', sieViaApi: false, docsViaApi: false },
+  { id: 'bokio', name: 'Bokio', authType: 'token', sieViaApi: false, docsViaApi: true },
+  { id: 'bjornlunden', name: 'Björn Lundén', authType: 'token', sieViaApi: true, docsViaApi: false },
+  { id: 'briox', name: 'Briox', authType: 'token', sieViaApi: true, docsViaApi: false },
 ]
 
 // ── Migration state ─────────────────────────────────────────────────

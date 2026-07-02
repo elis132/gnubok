@@ -140,16 +140,16 @@ describe('importProviderDocuments', () => {
     expect(mockUpload).not.toHaveBeenCalled()
   })
 
-  it('is a no-op for non-Bokio providers in v1', async () => {
+  it('is a no-op for providers without a document API', async () => {
     mockResolveConsent.mockResolvedValue({
-      consent: { provider: 'fortnox' },
+      consent: { provider: 'visma' },
       accessToken: 'tok',
       providerCompanyId: 'co',
     } as never)
 
     const result = await importProviderDocuments({ supabase: rangeMockSupabase({}), companyId: COMPANY, userId: USER, consentId: 'c1' })
 
-    expect(result).toMatchObject({ provider: 'fortnox', scanned: 0, linked: 0 })
+    expect(result).toMatchObject({ provider: 'visma', scanned: 0, linked: 0 })
     expect(mockFetchUploads).not.toHaveBeenCalled()
   })
 

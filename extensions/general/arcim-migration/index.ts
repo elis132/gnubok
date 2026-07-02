@@ -1099,13 +1099,15 @@ export const arcimMigrationExtension: Extension = {
     },
 
     // ── Import provider underlag (receipts) and link to verifikat ──
-    // Best-effort, re-runnable. Kept off the migration's critical path: the
-    // Bokio document API is rate-limited (200 req/60s) and a full receipt
-    // sweep issues hundreds of download calls, which would blow the 300s
-    // migration window. Pages /uploads, resolves each receipt's verifikat via
-    // the SIE-preserved Bokio voucher number, and archives it idempotently
-    // (skips content already stored for the company). Pass { dryRun: true } to
-    // preview the match plan without downloading or writing.
+    // Best-effort, re-runnable. Supports Bokio (/uploads) and Fortnox
+    // (/voucherfileconnections + /archive). Kept off the migration's critical
+    // path: the provider document APIs are rate-limited (Bokio 200 req/60s,
+    // Fortnox 300 req/60s) and a full receipt sweep issues hundreds of
+    // download calls, which would blow the 300s migration window. Resolves
+    // each receipt's verifikat via the SIE-preserved source voucher number
+    // and archives it idempotently (skips content already stored for the
+    // company). Pass { dryRun: true } to preview the match plan without
+    // downloading or writing.
     {
       method: 'POST',
       path: '/import-documents',

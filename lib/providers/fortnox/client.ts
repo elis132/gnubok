@@ -177,6 +177,71 @@ export class FortnoxClient {
     );
   }
 
+  /**
+   * Fetch a binary file plus its response metadata (Content-Type and the
+   * Content-Disposition filename). Used for voucher underlag downloads from
+   * the archive, where the file's type and name are unknown until the
+   * response arrives.
+   */
+  async getFile(
+    accessToken: string,
+    path: string,
+  ): Promise<{ bytes: ArrayBuffer; contentType: string | null; fileName: string | null }> {
+    return withRetry(
+      async () => {
+        await this.rateLimiter.acquire();
+        const url = `${this.baseUrl}${path}`;
+        const response = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+
+        if (!response.ok) {
+          const body = await response.text().catch(() => '');
+          let retryAfterMs: number | undefined;
+          if (response.status === 429) {
+            const retryAfter = response.headers.get('Retry-After');
+            retryAfterMs = retryAfter ? Math.ceil(parseFloat(retryAfter)) * 1000 : undefined;
+          }
+          throw new FortnoxApiError(
+            `Fortnox API error: ${response.status} ${response.statusText}`,
+            response.status,
+            body,
+            retryAfterMs,
+          );
+        }
+
+        const contentType = response.headers.get('Content-Type')?.split(';')[0].trim() || null;
+        const disposition = response.headers.get('Content-Disposition') ?? '';
+        const fileNameMatch = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+        let fileName: string | null = null;
+        if (fileNameMatch) {
+          try {
+            fileName = decodeURIComponent(fileNameMatch[1]).trim() || null;
+          } catch {
+            fileName = fileNameMatch[1].trim() || null;
+          }
+        }
+
+        return { bytes: await response.arrayBuffer(), contentType, fileName };
+      },
+      {
+        maxAttempts: 6,
+        initialDelayMs: 2000,
+        maxDelayMs: 60_000,
+        shouldRetry: isRetryableError,
+        getDelayMs: (error) => {
+          if (error instanceof FortnoxApiError && error.retryAfterMs) {
+            return error.retryAfterMs;
+          }
+          return undefined;
+        },
+      },
+    );
+  }
+
   async getPage<T>(
     accessToken: string,
     path: string,
