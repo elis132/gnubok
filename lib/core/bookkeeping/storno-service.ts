@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { eventBus } from '@/lib/events'
+import { createLogger } from '@/lib/logger'
 import type {
   CreateJournalEntryLineInput,
   JournalEntry,
@@ -22,6 +23,8 @@ import {
   TargetPeriodClosedError,
   TargetPeriodLockedError,
 } from '@/lib/bookkeeping/errors'
+
+const log = createLogger('storno')
 
 /**
  * Round to 2dp using cents-integer math to avoid 0.1+0.2 drift.
@@ -86,14 +89,14 @@ async function cancelEntry(supabase: SupabaseClient, entryId: string): Promise<v
     .update({ status: 'cancelled' })
     .eq('id', entryId)
   if (statusErr) {
-    console.error(`[storno] cancelEntry: failed to cancel ${entryId}:`, statusErr.message)
+    log.error('cancelEntry: failed to cancel entry', statusErr, { entryId })
   }
   const { error: linesErr } = await supabase
     .from('journal_entry_lines')
     .delete()
     .eq('journal_entry_id', entryId)
   if (linesErr) {
-    console.error(`[storno] cancelEntry: failed to delete lines for ${entryId}:`, linesErr.message)
+    log.error('cancelEntry: failed to delete lines', linesErr, { entryId })
   }
 }
 
@@ -568,10 +571,10 @@ async function relinkTransactionsToEntry(
     .eq('company_id', companyId)
     .eq('journal_entry_id', fromEntryId)
   if (error) {
-    console.error(
-      `[storno] relinkTransactionsToEntry: failed to move transactions ${fromEntryId} → ${toEntryId}:`,
-      error.message
-    )
+    log.error('relinkTransactionsToEntry: failed to move transactions', error, {
+      fromEntryId,
+      toEntryId,
+    })
   }
 }
 
@@ -594,9 +597,9 @@ async function relinkDocumentsToEntry(
     .eq('company_id', companyId)
     .eq('journal_entry_id', fromEntryId)
   if (error) {
-    console.error(
-      `[storno] relinkDocumentsToEntry: failed to move documents ${fromEntryId} → ${toEntryId}:`,
-      error.message
-    )
+    log.error('relinkDocumentsToEntry: failed to move documents', error, {
+      fromEntryId,
+      toEntryId,
+    })
   }
 }
