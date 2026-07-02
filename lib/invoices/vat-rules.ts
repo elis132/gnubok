@@ -193,17 +193,3 @@ export function getVatSummaryFromItems(
     isMixed: true,
   }
 }
-
-/**
- * Get moms ruta description
- */
-export function getMomsRutaDescription(ruta: string): string {
-  const descriptions: Record<string, string> = {
-    '05': 'Utgående moms 25%',
-    '06': 'Utgående moms 12%',
-    '07': 'Utgående moms 6%',
-    '39': 'Försäljning av tjänster till annat EU-land',
-    '40': 'Export utanför EU',
-  }
-  return descriptions[ruta] || ruta
-}

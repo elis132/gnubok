@@ -8,7 +8,6 @@ import {
   formatVatRate,
   getVatTreatmentLabel,
   getVatSummaryFromItems,
-  getMomsRutaDescription,
 } from '../vat-rules'
 
 // ============================================================
@@ -275,27 +274,5 @@ describe('getVatSummaryFromItems', () => {
     expect(result.isMixed).toBe(false)
     expect(result.rate).toBe(0)
     expect(result.treatment).toBe('exempt')
-  })
-})
-
-// ============================================================
-// getMomsRutaDescription
-// ============================================================
-
-describe('getMomsRutaDescription', () => {
-  it('maps ruta 05 → "Utgående moms 25%"', () => {
-    expect(getMomsRutaDescription('05')).toBe('Utgående moms 25%')
-  })
-
-  it('maps ruta 39 → "Försäljning av tjänster till annat EU-land"', () => {
-    expect(getMomsRutaDescription('39')).toBe('Försäljning av tjänster till annat EU-land')
-  })
-
-  it('maps ruta 40 → "Export utanför EU"', () => {
-    expect(getMomsRutaDescription('40')).toBe('Export utanför EU')
-  })
-
-  it('returns the ruta string itself for unknown rutor', () => {
-    expect(getMomsRutaDescription('99')).toBe('99')
   })
 })

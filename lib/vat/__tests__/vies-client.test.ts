@@ -100,7 +100,7 @@ describe('validateVatNumber', () => {
   it('returns error for non-EU prefix', async () => {
     const result = await validateVatNumber('US123456789')
     expect(result.valid).toBe(false)
-    expect(result.error).toContain('non-EU')
+    expect(result.error).toContain('EU-landskod')
   })
 
   it('returns error for invalid format without calling VIES', async () => {
@@ -145,7 +145,7 @@ describe('validateVatNumber', () => {
 
     const result = await validateVatNumber('DE123456789')
     expect(result.valid).toBe(false)
-    expect(result.error).toContain('unavailable')
+    expect(result.error).toContain('otillgänglig')
   })
 
   it('handles network error gracefully', async () => {
@@ -153,7 +153,7 @@ describe('validateVatNumber', () => {
 
     const result = await validateVatNumber('DE123456789')
     expect(result.valid).toBe(false)
-    expect(result.error).toContain('unavailable')
+    expect(result.error).toContain('otillgänglig')
   })
 
   it('handles GR→EL mapping in API call', async () => {
