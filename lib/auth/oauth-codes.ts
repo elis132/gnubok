@@ -84,7 +84,10 @@ export function verifyPkce(
     .createHash('sha256')
     .update(codeVerifier)
     .digest('base64url')
-  return hash === codeChallenge
+  const a = Buffer.from(hash)
+  const b = Buffer.from(codeChallenge)
+  if (a.length !== b.length) return false
+  return crypto.timingSafeEqual(a, b)
 }
 
 /**
