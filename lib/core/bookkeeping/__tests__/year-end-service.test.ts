@@ -456,4 +456,32 @@ describe('previewYearEndClosing', () => {
     expect(preview.closingAccount).toBe('2010')
     expect(preview.closingAccountName).toBe('Eget kapital')
   })
+
+  it('falls back to companies.entity_type when company_settings is missing', async () => {
+    results = [
+      // 0: fetch company_settings (.single) — no row
+      { data: null, error: { code: 'PGRST116', message: 'no rows' } },
+      // 1: fallback fetch companies.entity_type (.single)
+      { data: { entity_type: 'enskild_firma' }, error: null },
+      // 2: fetch fiscal period for closing date (.single)
+      { data: { period_end: '2024-12-31' }, error: null },
+    ]
+
+    vi.mocked(generateIncomeStatement).mockResolvedValue({ net_result: 50000 } as never)
+    vi.mocked(generateTrialBalance).mockResolvedValue({
+      rows: [
+        { account_number: '3001', account_name: 'Intäkter', account_class: 3, closing_debit: 0, closing_credit: 100000 },
+        { account_number: '5010', account_name: 'Kostnader', account_class: 5, closing_debit: 50000, closing_credit: 0 },
+      ],
+      isBalanced: true,
+      totalDebit: 50000,
+      totalCredit: 100000,
+    } as never)
+
+    const supabase = makeClient()
+    const preview = await previewYearEndClosing(supabase as never, 'company-1', 'user-1', 'fp-1')
+
+    expect(preview.closingAccount).toBe('2010')
+    expect(preview.closingAccountName).toBe('Eget kapital')
+  })
 })

@@ -296,14 +296,25 @@ export async function previewYearEndClosing(
   fiscalPeriodId: string
 ): Promise<YearEndPreview> {
 
-  // Get entity type to determine closing account
+  // Get entity type to determine closing account. company_settings may be
+  // missing or have entity_type unset — fall back to companies.entity_type
+  // (NOT NULL) rather than silently assuming aktiebolag, which would close an
+  // enskild firma against 2099 instead of 2010.
   const { data: settings } = await supabase
     .from('company_settings')
     .select('entity_type')
     .eq('company_id', companyId)
     .single()
 
-  const entityType = settings?.entity_type ?? 'aktiebolag'
+  let entityType = settings?.entity_type
+  if (!entityType) {
+    const { data: company } = await supabase
+      .from('companies')
+      .select('entity_type')
+      .eq('id', companyId)
+      .single()
+    entityType = company?.entity_type ?? 'aktiebolag'
+  }
   const closingAccount = entityType === 'enskild_firma' ? '2010' : '2099'
   const closingAccountName =
     entityType === 'enskild_firma'
