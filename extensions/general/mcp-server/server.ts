@@ -12,6 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { buildMappingResultFromCategory } from '@/lib/bookkeeping/category-mapping'
 import { createTransactionJournalEntry } from '@/lib/bookkeeping/transaction-entries'
 import { upsertCounterpartyTemplate, findCounterpartyTemplatesBatch, formatCounterpartyName } from '@/lib/bookkeeping/counterparty-templates'
+import { searchGuides } from '@/lib/bookkeeping/booking-guides'
 import { formatVoucherLabel } from '@/lib/transactions/link-journal-entry'
 import { eventBus } from '@/lib/events/bus'
 import { getVatRules, getAvailableVatRates } from '@/lib/invoices/vat-rules'
@@ -62,6 +63,7 @@ import {
 import { findFiscalPeriod, reverseEntry, validateBalance } from '@/lib/bookkeeping/engine'
 import { closePeriod, lockPeriod, resolvePeriodStatusForDate, type PeriodStatusForDate } from '@/lib/core/bookkeeping/period-service'
 import { validateYearEndReadiness, previewYearEndClosing } from '@/lib/core/bookkeeping/year-end-service'
+import { runYearEndContentChecks, type YearEndCheck } from '@/lib/core/bookkeeping/year-end-checks'
 import { generateSIEExport } from '@/lib/reports/sie-export'
 import { generateFullArchive, estimateArchiveSize } from '@/lib/reports/full-archive-export'
 import { bookkeepingErrorResponse } from '@/lib/bookkeeping/errors'
@@ -4285,6 +4287,76 @@ export const tools: McpTool[] = [
     },
   },
 
+  {
+    name: 'gnubok_how_to_book',
+    title: 'How to Book — Posting Patterns (Konteringsmallar)',
+    description: 'Look up HOW to book a Swedish transaction: verified posting patterns (konteringsmallar) with exact BAS voucher rows (D/K), caveats, and year-annotated thresholds. Search in Swedish or English. Use before gnubok_create_voucher when unsure which accounts apply.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: {
+          type: 'string',
+          description: 'The scenario to book, Swedish or English (e.g. "lön", "representation lunch kund", "leasing bil", "momsredovisning", "friskvård").',
+        },
+        limit: { type: 'number', description: 'Max guides to return, 1–10 (default 3)' },
+      },
+      required: ['query'],
+    },
+    outputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: { type: 'string' },
+        matches: { type: 'number' },
+        guides: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              title: { type: 'string' },
+              category: { type: 'string' },
+              explanation: { type: 'string' },
+              rows: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    account: { type: 'string' },
+                    side: { type: 'string', enum: ['D', 'K'] },
+                    amount: { type: 'string' },
+                    description: { type: 'string' },
+                  },
+                  required: ['account', 'side', 'amount'],
+                },
+              },
+              caveats: { type: 'array', items: { type: 'string' } },
+              sources: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['id', 'title', 'category', 'explanation', 'rows', 'caveats'],
+          },
+        },
+      },
+      required: ['query', 'matches', 'guides'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async execute(args, _companyId, _userId, _supabase) {
+      const query = String(args.query ?? '').trim()
+      if (query.length < 2) {
+        throw new Error('query must be at least 2 characters')
+      }
+      const limit = Math.min(Math.max(1, Number(args.limit) || 3), 10)
+      const guides = searchGuides(query, limit)
+      return { query, matches: guides.length, guides }
+    },
+  },
+
   // ── Accounts & Chart of Accounts ─────────────────────────────
 
   {
@@ -7976,7 +8048,7 @@ export const tools: McpTool[] = [
   {
     name: 'gnubok_year_end_readiness',
     title: 'Year-End Readiness Check',
-    description: "Pre-flight before irreversible gnubok_run_year_end. Returns ready (bool) + ordered blockers (drafts, voucher gaps, sequence mismatches, unbalanced TB, FX revaluation) + optional closing-entry preview.",
+    description: "Pre-flight before irreversible gnubok_run_year_end. Returns ready (bool) + ordered blockers (drafts, voucher gaps, unbalanced TB) + advisory content_checks (bokslutskontroller: OBS-konto, förbjudet lån, semesterlöneskuld) + optional preview.",
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -7998,6 +8070,20 @@ export const tools: McpTool[] = [
         unexplained_voucher_gap_count: { type: 'number' },
         sequence_mismatch_count: { type: 'number' },
         trial_balance_balanced: { type: 'boolean' },
+        content_checks: {
+          type: ['array', 'null'],
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              title: { type: 'string' },
+              status: { type: 'string', enum: ['ok', 'info', 'warn', 'fail'] },
+              detail: { type: 'string' },
+              guide: { type: 'string', description: 'gnubok_how_to_book guide id with the fix pattern' },
+            },
+            required: ['id', 'title', 'status', 'detail'],
+          },
+        },
         preview: { type: ['object', 'null'] },
         summary: { type: 'string' },
       },
@@ -8054,9 +8140,18 @@ export const tools: McpTool[] = [
         }
       }
 
+      // Advisory bokslutskontroller — never block closing, never fail readiness.
+      let contentChecks: YearEndCheck[] | null = null
+      try {
+        contentChecks = await runYearEndContentChecks(supabase, companyId, fiscalPeriodId)
+      } catch {
+        contentChecks = null
+      }
+
+      const flagged = (contentChecks ?? []).filter((c) => c.status === 'warn' || c.status === 'fail').length
       const summary = validation.ready
-        ? validation.warnings.length > 0
-          ? `Klart för bokslut. ${validation.warnings.length} varning(ar) att granska.`
+        ? validation.warnings.length > 0 || flagged > 0
+          ? `Klart för bokslut. ${validation.warnings.length} varning(ar) och ${flagged} bokslutskontroll(er) att granska.`
           : 'Klart för bokslut.'
         : `Inte klart: ${blockers.length} blockerare måste åtgärdas.`
 
@@ -8078,6 +8173,7 @@ export const tools: McpTool[] = [
         unexplained_voucher_gap_count: validation.unexplainedGaps.length,
         sequence_mismatch_count: validation.sequenceMismatches.length,
         trial_balance_balanced: validation.trialBalanceBalanced,
+        content_checks: contentChecks,
         preview,
         summary,
       }
