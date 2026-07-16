@@ -103,14 +103,15 @@ describe('evaluateYearEndChecks', () => {
 
   it('detects duplicate supplier invoices by supplier + invoice number', () => {
     const invoices: SupplierInvoiceForChecks[] = [
-      { id: 'a', supplier_id: 's1', supplier_invoice_number: 'F100', total_sek: 5000, invoice_date: '2026-03-01' },
-      { id: 'b', supplier_id: 's1', supplier_invoice_number: 'F100', total_sek: 5000, invoice_date: '2026-03-05' },
-      { id: 'c', supplier_id: 's2', supplier_invoice_number: 'F100', total_sek: 5000, invoice_date: '2026-03-01' },
+      { id: 'a', supplier_id: 's1', supplier_name: 'Elbolaget AB', supplier_invoice_number: 'F100', total_sek: 5000, invoice_date: '2026-03-01' },
+      { id: 'b', supplier_id: 's1', supplier_name: 'Elbolaget AB', supplier_invoice_number: 'F100', total_sek: 5000, invoice_date: '2026-03-05' },
+      { id: 'c', supplier_id: 's2', supplier_name: 'Annat AB', supplier_invoice_number: 'F100', total_sek: 5000, invoice_date: '2026-03-01' },
     ]
     const checks = evaluateYearEndChecks(input({ supplierInvoices: invoices }))
     const check = checks.find((c) => c.id === 'dubbla-levfakturor')!
     expect(check.status).toBe('fail')
     expect(check.detail).toContain('1 misstänkta dubbletter')
+    expect(check.detail).toContain('Elbolaget AB')
   })
 
   it('detects duplicates by amount+date when invoice number is missing', () => {

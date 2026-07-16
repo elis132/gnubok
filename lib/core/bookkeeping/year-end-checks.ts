@@ -33,6 +33,7 @@ export interface YearEndCheck {
 export interface SupplierInvoiceForChecks {
   id: string
   supplier_id: string | null
+  supplier_name?: string | null
   supplier_invoice_number: string | null
   total_sek: number | null
   invoice_date: string | null
@@ -207,8 +208,9 @@ export function evaluateYearEndChecks(input: YearEndCheckInput): YearEndCheck[] 
       : `${invoice.supplier_id}|${total}|${invoice.invoice_date}`
     const prev = seen.get(key)
     if (prev) {
+      const label = invoice.supplier_name ? `${invoice.supplier_name} ` : ''
       dupes.push(
-        `${formatSek(total)} (${invoice.supplier_invoice_number ? `fakturanr ${invoice.supplier_invoice_number}` : invoice.invoice_date})`
+        `${label}${formatSek(total)} (${invoice.supplier_invoice_number ? `fakturanr ${invoice.supplier_invoice_number}` : invoice.invoice_date})`
       )
     } else {
       seen.set(key, invoice)
@@ -327,10 +329,12 @@ export async function runYearEndContentChecks(
     .eq('company_id', companyId)
     .single()
 
-  const supplierInvoices = await fetchAllRows<SupplierInvoiceForChecks>(({ from, to }) =>
+  const invoiceRows = await fetchAllRows<
+    Omit<SupplierInvoiceForChecks, 'supplier_name'> & { supplier: { name: string } | null }
+  >(({ from, to }) =>
     supabase
       .from('supplier_invoices')
-      .select('id, supplier_id, supplier_invoice_number, total_sek, invoice_date')
+      .select('id, supplier_id, supplier_invoice_number, total_sek, invoice_date, supplier:suppliers(name)')
       .eq('company_id', companyId)
       .lte('invoice_date', period.period_end)
       .in('status', ['registered', 'approved', 'paid', 'partially_paid', 'overdue', 'disputed'])
@@ -341,6 +345,9 @@ export async function runYearEndContentChecks(
   return evaluateYearEndChecks({
     rows,
     entityType: settings?.entity_type ?? 'aktiebolag',
-    supplierInvoices,
+    supplierInvoices: invoiceRows.map(({ supplier, ...rest }) => ({
+      ...rest,
+      supplier_name: supplier?.name ?? null,
+    })),
   })
 }
