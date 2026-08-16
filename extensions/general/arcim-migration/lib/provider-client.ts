@@ -1,8 +1,7 @@
 /**
- * Direct provider client — replaces arcim-client.ts.
+ * Direct provider client.
  *
- * Instead of making HTTP calls to the Arcim Sync gateway, this module
- * performs consent/OTC operations directly against Supabase and delegates
+ * Performs consent/OTC operations directly against Supabase and delegates
  * data fetching to the provider clients in lib/providers/.
  */
 
